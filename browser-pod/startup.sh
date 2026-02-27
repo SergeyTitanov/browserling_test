@@ -21,8 +21,8 @@ sleep 1
 startxfce4 &
 sleep 3
 firefox-esr --display=:1 &
-FIREFOX_PID=$!
+BROWSER_PID=$!
 
 # Keep container running; optional: exit after SESSION_TTL
 SESSION_TTL=${SESSION_TTL:-60}
-sleep $((SESSION_TTL * 60)) 2>/dev/null || wait $FIREFOX_PID
+sleep $((SESSION_TTL * 60)) 2>/dev/null || wait $BROWSER_PID

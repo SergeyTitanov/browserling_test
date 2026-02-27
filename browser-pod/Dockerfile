@@ -1,5 +1,5 @@
-# Browser container: Ubuntu + Xfce + noVNC + Firefox
-FROM ubuntu:22.04
+# Browser container: Debian 12 (firefox-esr в репозиториях) + Xfce + noVNC
+FROM debian:bookworm-slim
 
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y \
