@@ -1,0 +1,34 @@
+# Локальный запуск: Redis + Session Manager (+ образ браузера для динамического создания контейнеров)
+# Сначала соберите образ браузера: docker compose build browser-pod
+# Затем: docker compose up -d
+# Откройте http://localhost:3000
+
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  session-manager:
+    build:
+      context: .
+      dockerfile: session-manager/Dockerfile
+    image: session-manager:latest
+    ports:
+      - "3000:3000"
+    environment:
+      REDIS_URL: redis://redis:6379
+      BROWSER_IMAGE: remote-browser:latest
+      PORT: 3000
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      - redis
+
+  # Образ браузера: собирается и используется Session Manager для запуска контейнеров по требованию
+  browser-pod:
+    build: ./browser-pod
+    image: remote-browser:latest
+    profiles:
+      - build
+    command: ["true"]

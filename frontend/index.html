@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Удалённый браузер</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 1rem; background: #1a1a2e; color: #eee; }
+    #timer { padding: 0.5rem 1rem; background: #16213e; border-radius: 8px; margin-bottom: 1rem; }
+    #timer.warning { background: #b3541e; }
+    #timer.expired { background: #6b2d2d; }
+    iframe { border: none; border-radius: 8px; width: 100%; height: calc(100vh - 80px); min-height: 500px; background: #0f0f1a; }
+    .loading { color: #888; }
+  </style>
+</head>
+<body>
+  <div id="timer" class="loading">Загрузка сессии…</div>
+  <iframe id="browser" title="Браузер"></iframe>
+  <script src="timer.js"></script>
+</body>
+</html>
