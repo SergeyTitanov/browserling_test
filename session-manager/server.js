@@ -48,6 +48,24 @@ function nextPort() {
   throw new Error('No free port');
 }
 
+function waitForPort(host, port, maxWaitMs = 45000) {
+  const net = require('net');
+  const start = Date.now();
+  return new Promise((resolve) => {
+    function tryConnect() {
+      const sock = net.connect(port, host, () => {
+        sock.destroy();
+        return resolve(true);
+      });
+      sock.on('error', () => {
+        if (Date.now() - start >= maxWaitMs) return resolve(false);
+        setTimeout(tryConnect, 2000);
+      });
+    }
+    tryConnect();
+  });
+}
+
 async function createBrowserContainer(sessionId) {
   if (!docker) {
     return { port: 6080, containerId: 'mock' };
@@ -65,6 +83,8 @@ async function createBrowserContainer(sessionId) {
     Env: [`SESSION_ID=${sessionId}`, `SESSION_TTL=${SESSION_TTL_MINUTES}`],
   });
   await container.start();
+  const ready = await waitForPort(NOVNC_BACKEND_HOST, hostPort);
+  if (!ready) console.warn('noVNC not ready in time for session', sessionId);
   return { port: hostPort, containerId: container.id };
 }
 
@@ -117,8 +137,12 @@ app.use('/novnc-proxy/:sessionId', async (req, res, next) => {
     pathRewrite: { ['^/novnc-proxy/' + sessionId]: '' },
   }, (err) => {
     if (err) {
-      console.error('Proxy error:', err);
-      res.status(502).send('Bad Gateway');
+      console.error('Proxy error', { target, code: err.code, message: err.message });
+      if (!res.headersSent) {
+        res.status(502).setHeader('Content-Type', 'text/html; charset=utf-8').send(
+          '<!DOCTYPE html><html><body><p>Запуск браузера…</p><script>window.parent.postMessage({type:"novnc-retry"}, "*");</script></body></html>'
+        );
+      }
     }
   });
 });

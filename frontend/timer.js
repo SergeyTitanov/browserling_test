@@ -47,8 +47,22 @@
       timerEl.textContent = 'Сеанс начат. Осталось около ' + SESSION_START + ' мин.';
       timerEl.className = '';
 
-      const noVncUrl = sessionInfo.noVncUrl || (base.replace(/:\d+$/, '') + ':' + (sessionInfo.port || 6080));
+      const noVncUrl = sessionInfo.noVncUrl || (base + '/novnc-proxy/' + sessionInfo.sessionId + '/');
       iframeEl.src = noVncUrl;
+
+      window._novncRetryCount = 0;
+      window.addEventListener('message', function onRetry(e) {
+        if (e.data && e.data.type === 'novnc-retry') {
+          window._novncRetryCount = (window._novncRetryCount || 0) + 1;
+          if (window._novncRetryCount <= 5) {
+            timerEl.textContent = 'Запуск браузера… повтор через ' + (6 - window._novncRetryCount) + ' сек.';
+            setTimeout(function () {
+              iframeEl.src = noVncUrl + '?t=' + Date.now();
+              timerEl.textContent = 'Сеанс активен. Осталось около ' + Math.ceil(SESSION_START) + ' мин.';
+            }, 6000);
+          }
+        }
+      });
 
       tick();
     } catch (e) {
