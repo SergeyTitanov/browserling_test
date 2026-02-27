@@ -20,6 +20,10 @@ services:
       REDIS_URL: redis://redis:6379
       BROWSER_IMAGE: remote-browser:latest
       PORT: 3000
+      # Хост, где слушают контейнеры noVNC (порты 6080, 6081…). В Docker — хост машины.
+      NOVNC_BACKEND_HOST: host.docker.internal
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     depends_on:

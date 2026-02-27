@@ -1,10 +1,14 @@
 const express = require('express');
+const http = require('http');
 const cors = require('cors');
 const path = require('path');
 const Docker = require('dockerode');
+const httpProxy = require('http-proxy');
 const { getSession, setSession, getSessionMeta } = require('./redis');
 
 const app = express();
+const proxy = httpProxy.createProxyServer({});
+const NOVNC_BACKEND_HOST = process.env.NOVNC_BACKEND_HOST || '127.0.0.1';
 app.use(cors());
 app.use(express.json());
 
@@ -79,10 +83,9 @@ app.get('/api/session', async (req, res) => {
 
     const host = req.headers['x-forwarded-host'] || req.get('host') || 'localhost';
     const protocol = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
-    const baseUrl = `${protocol}://${host.split(':')[0]}`;
-    const noVncUrl = meta.port === 6080 && baseUrl.includes('localhost')
-      ? `${baseUrl}:6080`
-      : `${baseUrl}:${meta.port}`;
+    const baseUrl = `${protocol}://${host}`;
+    // noVNC через тот же порт (удобно при SSH-туннеле: один туннель 3000)
+    const noVncUrl = `${baseUrl}/novnc-proxy/${sessionId}/`;
 
     res.json({
       sessionId,
@@ -100,7 +103,52 @@ app.get('/api/health', (req, res) => {
   res.json({ ok: true });
 });
 
+// Прокси noVNC: один порт 3000 (работает с SSH-туннелем)
+app.use('/novnc-proxy/:sessionId', async (req, res, next) => {
+  const { sessionId } = req.params;
+  const meta = await getSessionMeta(sessionId);
+  if (!meta || !meta.port) {
+    return res.status(404).send('Session not found');
+  }
+  const target = `http://${NOVNC_BACKEND_HOST}:${meta.port}`;
+  proxy.web(req, res, {
+    target,
+    changeOrigin: true,
+    pathRewrite: { ['^/novnc-proxy/' + sessionId]: '' },
+  }, (err) => {
+    if (err) {
+      console.error('Proxy error:', err);
+      res.status(502).send('Bad Gateway');
+    }
+  });
+});
+
+proxy.on('error', (err, req, res) => {
+  if (!res.headersSent) res.status(502).send('Bad Gateway');
+});
+
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, '0.0.0.0', () => {
+const server = http.createServer(app);
+
+server.on('upgrade', (req, socket, head) => {
+  const match = req.url.match(/^\/novnc-proxy\/([^/]+)(\/.*)?$/);
+  if (!match) {
+    socket.destroy();
+    return;
+  }
+  const sessionId = match[1];
+  const restPath = match[2] || '/';
+  getSessionMeta(sessionId).then((meta) => {
+    if (!meta || !meta.port) {
+      socket.destroy();
+      return;
+    }
+    req.url = restPath;
+    const target = `http://${NOVNC_BACKEND_HOST}:${meta.port}`;
+    proxy.ws(req, socket, head, { target });
+  }).catch(() => socket.destroy());
+});
+
+server.listen(PORT, '0.0.0.0', () => {
   console.log(`Session Manager listening on ${PORT}`);
 });
